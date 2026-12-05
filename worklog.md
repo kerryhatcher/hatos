@@ -1390,6 +1390,84 @@ silicon drivers:
 
 ---
 
+## 2026-12-04 10:29 EST — OS Standards, Compliance, and Certification Research (`docs/compliance.md`)
+
+Researched and documented applicable OS, Rust safety-critical, security, and
+protocol standards in `docs/compliance.md` (linked from `docs/README.md` and
+`README.md`):
+
+- **OS & ABI portability:** POSIX.1-2024 (Issue 8), POSIX.13 real-time profiles
+  (PSE51–PSE54), The Open Group UNIX® certification (SUSv4/SUSv5) vs. free
+  12-month OSS VSX-PCTS test suite licensing, Linux AArch64 ABI (`libc-test`,
+  LTP, gVisor syscall tests), FHS 3.0 / XDG, and Arm EBBR.
+- **Rust safety-critical standards:** SAE JA1020 (targets Rust 2021/2024),
+  MISRA C:2025 Addendum 6 (Safe vs. Unsafe/FFI mapping), Safety-Critical Rust
+  Consortium (SCRC) guidelines + Ferrocene Language Specification (FLS), and
+  Ferrocene toolchain qualification (ISO 26262, IEC 61508, IEC 62304, DO-178C).
+- **Functional safety & security:** IEC 61508, ISO 26262 / AUTOSAR Adaptive,
+  DO-178C, ARINC 653, FACE Technical Standard, Common Criteria (ISO/IEC 15408)
+  + NIAP OSPP, FIPS 140-3, EU CRA / IEC 62443, and SLSA / OpenSSF Best
+  Practices.
+- **Actionable roadmap:** Grouped into Tier 1 (OSS-friendly now: `libc-test`/LTP
+  ABI parity, SAE JA1020 & MISRA Addendum 6 `unsafe` discipline, SBOM/SLSA),
+  Tier 2 (OSS VSX-PCTS license, OSPP hardening checklist), and Tier 3 (formal
+  third-party certifications if ever commercially required).
+
+
+---
+
+## 2026-12-04 11:24 EST — Expanded & Fact-Checked `docs/compliance.md`
+
+Verified and incorporated additional safety-critical Rust, toolchain, and
+cross-domain OS certification details into `docs/compliance.md`:
+
+- **Verified additions:** `SAE JA1020_202603` (published March 2026), **MISRust**
+  (`arXiv:2605.23490`, SAFECOMP 2026: 179 MISRA C++:2023 rules audited, 47.75%
+  satisfied by safe Rust, 69 relevant, 36 reactivated inside `unsafe`),
+  **Ferrocene** railway support (`EN 50716:2023` class T3), **AdaCore GNAT Pro
+  for Rust 26** (MC/DC coverage via GNAT DAS), **HighTec** ISO 26262 ASIL D
+  Rust compiler, **CAST-32A / AMC 20-193**, **ISO/IEC 24772-1:2024**,
+  **DO-326A / ED-202A**, **Common Criteria SKPP**, **SEooC** (ISO 26262 Part 10)
+  & **FAA AC 20-148**, adjacent Rust OS efforts (Eclipse S-CORE, OxidOS,
+  Veecle, seL4 Microkit + HAMR, ELISA), exploratory domain profiles (education,
+  unmanned vehicles including proposed FAA Part 108 §108.860/§108.875 and ASTM
+  F3201/F3269, automotive FFI), and architectural guardrails.
+- **Corrections verified before inclusion:**
+  - `ISO/PAS 8926:2024` covers *use of pre-existing software architectural
+    elements (PSAE)* under ISO 26262 (not automotive virtualization/Type-1
+    hypervisors).
+  - AWS formally verified the Nitro Isolation Engine using **μRust +
+    Isabelle/HOL** (not Verus; Verus is documented accurately as an SMT-based
+    Rust formal verifier).
+
+
+---
+
+## 2026-12-04 11:42 EST — Chromebook / ChromeOS Gap-Analysis Report (`docs/chromebook-gap-report.md`)
+
+Added `docs/chromebook-gap-report.md` (linked from `docs/compliance.md` and
+`docs/README.md`) mapping HATOS's current repository posture against an initial
+Chromebook / ChromeOS replacement target (FERPA, COPPA, CIPA, Section 508 /
+WCAG 2.1 AA, NIST SP 800-171, NIAP OSPP, MDM, Verified Boot, and Tier 1 supply
+chain), including the planned GUI toolkit decision between **Iced** (`MIT`)
+and/or **egui** (`MIT OR Apache-2.0`) to remove the GPLv3 Slint dependency from
+userspace.
+
+
+---
+
+## 2026-12-04 11:53 EST — Added Bessemer & `rusty-dev` Audit Findings to `docs/chromebook-gap-report.md`
+
+Ran `bessemer --target-level 3` against HATOS (Level 0: 14 passed, 24 failed)
+and incorporated the concrete `rusty-dev` gaps into Section G and Phase 1 of
+`docs/chromebook-gap-report.md` (SHA-pinned Actions, `persist-credentials:
+false`, `zizmor`, weekly audit schedule, `deny.toml`, `global-min-publish-age`,
+`dependabot.yml`, `CODEOWNERS`, `bessemer.toml` exemptions, `hatos-logd`/
+`hatos-syslog` descriptions, `cargo-fuzz`, `cargo-mutants`, and
+`docs/security/threat-model.md`).
+
+---
+
 ## 2026-12-04 — Dependency licence gate
 
 Added a cargo-deny allow-list for the root, kernel, and two standalone tool
@@ -2417,3 +2495,20 @@ Still true after the rebase: the licence change is not on `main` yet. `main` sti
 - SonarCloud reported 85.7% coverage on new lines and flagged three smoke-script patterns. Boot now uses fixed recipe arguments and canonical kernel names. The repair fixture's saved file contains a public marker. The file-specific temporary-path exception covers a lookup in the guest mount table.
 - Both kernels passed the three damaged-data cases after the command changes. A separate Linux hard stop preserved an fsynced copy of the guest fstab through every persistent bind. The rebuild kept the pending journal, and the final `e2fsck -fn` returned 0.
 - The first power-cut probe found that `/bin/sync` was absent from the guest. Enabled the existing uutils sync feature for the installed root and the recovery archive. Both kernels ran it in the recovery console during all three malformed-root boots. Linux still passed both serial-disabled recovery cases. `just check` and `just check-no-c` passed.
+
+
+---
+
+## 2026-12-04 22:32 EST — Synced `compliance` Branch with `origin/main` and Refreshed Reports
+
+Merged `origin/main` (`485680f`) into `compliance`, re-ran `bessemer --target-level 3`
+(now 19 passed / 20 failed, up from 14/24), and updated `docs/compliance.md` and
+`docs/chromebook-gap-report.md` to reflect completed `main` milestones:
+
+- **Iced 0.14** migration (`crates/hatos-ui`, `tiny-skia` + `softbuffer` KMS)
+- **Split licensing** (`MIT OR Apache-2.0` userspace/tools, `GPL-2.0-or-later`
+  kernel) + `deny.toml` license gate in CI
+- **CI hardening:** SHA-pinned GitHub Actions, `persist-credentials: false`,
+  and Aikido Security SAST/Deep Review
+- **Storage:** pure-Rust `ext4` + `jbd2` journaling/recovery and `hatos-image`
+  SD-card root tooling
