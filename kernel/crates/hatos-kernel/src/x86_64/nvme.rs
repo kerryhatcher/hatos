@@ -42,6 +42,8 @@ const CNS_CONTROLLER: u32 = 0x01;
 // Feature identifiers.
 const FEAT_NUMBER_OF_QUEUES: u32 = 0x07;
 
+const SECTORS_PER_PAGE: u32 = 8;
+const _: () = assert!(SECTORS_PER_PAGE as usize * SECTOR_SIZE == 4096);
 const QUEUE_ENTRIES: usize = 32;
 const SQE_BYTES: usize = 64;
 const CQE_BYTES: usize = 16;
@@ -433,14 +435,16 @@ impl BlockDevice for Device {
         if u64::from(lba) >= self.sectors {
             return Err(-errno::EINVAL);
         }
-        const SECTORS_PER_PAGE: u32 = 4096 / SECTOR_SIZE as u32;
         let index = lba % SECTORS_PER_PAGE;
         let first = lba - index;
         if self.cached_lba != Some(first) {
             self.cached_lba = None;
-            let count = (self.sectors - u64::from(first)).min(u64::from(SECTORS_PER_PAGE));
+            let remaining = self.sectors - u64::from(first);
+            let count = u32::try_from(remaining)
+                .unwrap_or(u32::MAX)
+                .min(SECTORS_PER_PAGE);
             // NLB is zero-based. Never cross the end of the namespace.
-            self.io(IO_READ, 1, self.buffer as u64, first, 0, (count - 1) as u32)
+            self.io(IO_READ, 1, self.buffer as u64, first, 0, count - 1)
                 .ok_or(-errno::EIO)?;
             self.cached_lba = Some(first);
         }

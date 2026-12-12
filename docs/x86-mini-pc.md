@@ -482,8 +482,9 @@ On the mini PC the boot log prints `nvme 0000000000000100
 sectors=000000003a91b2b0` (verified on the Flint capture): the controller at
 01:00.0 and its 512-byte namespace were read, and no write was issued.
 
-`hatos.nvme-data=1` in `/etc/hatos/x86-cmdline` selects the NVMe disk as the
-persistent `/data` volume. The kernel verifies the GPT header and entry-array
+Only the embedded-root test uses `hatos.nvme-data=1` in
+`/etc/hatos/x86-cmdline`. Installed boot selects `/data` automatically and
+refuses that flag. The kernel verifies the GPT header and entry-array
 checksums, then mounts only the partition named `hatos-data` with the Linux
 filesystem type GUID. `/data/home` and `/data/var` are bound over
 `/home` and `/var` as with the VirtIO data volume.

@@ -674,10 +674,12 @@ impl Namespace {
     }
 
     fn stat_inode(&self, filesystem: FsId, inode: u64) -> Result<Stat, i64> {
-        self.volumes
-            .get(filesystem)
-            .ok_or(-errno::ENOENT)?
-            .stat(inode)
+        let volume = self.volumes.get(filesystem).ok_or(-errno::ENOENT)?;
+        // Bind mounts share the same filesystem, even under another mount ID.
+        Ok(Stat {
+            st_dev: u64::from(filesystem.0),
+            ..volume.stat(inode)?
+        })
     }
 
     fn stat_fd(&self, fd: u64) -> Result<Stat, i64> {
@@ -1426,7 +1428,7 @@ impl Namespace {
                 }
             }
             NodeKind::Device if fstype == "devtmpfs" && volume.node_path(inode)? == "/ptmx" => {
-                let stat = volume.stat(inode)?;
+                let stat = self.stat_inode(filesystem, inode)?;
                 self.open_master(flags, stat)?
             }
             NodeKind::Device if fstype == "devtmpfs" => {
@@ -1440,7 +1442,7 @@ impl Namespace {
             NodeKind::Device if fstype == "devpts" => {
                 let path = volume.node_path(inode)?;
                 let index = path[1..].parse::<u32>().map_err(|_| -errno::ENODEV)?;
-                let stat = volume.stat(inode)?;
+                let stat = self.stat_inode(filesystem, inode)?;
                 self.open_slave(index, flags, stat)?
             }
             NodeKind::Directory if access == open_flags::O_RDONLY => File::Directory {
@@ -1508,7 +1510,7 @@ impl Namespace {
     fn pty_slave_stat(&self, index: u32) -> Result<Stat, i64> {
         let (pts, _) = self.devpts.ok_or(-errno::ENODEV)?;
         let volume = self.volumes.get(pts).ok_or(-errno::ENODEV)?;
-        volume.stat(volume.lookup(&alloc::format!("/{index}"))?)
+        self.stat_inode(pts, volume.lookup(&alloc::format!("/{index}"))?)
     }
 
     fn open_slave(&mut self, index: u32, flags: u32, stat: Stat) -> Result<File, i64> {
