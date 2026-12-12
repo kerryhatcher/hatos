@@ -68,6 +68,15 @@ fn test_nvme_data() -> bool {
     let payload = b"hatos-nvme-data";
     // SAFETY: The paths are static C strings and the buffer is live.
     unsafe {
+        // Linux x86-64 stat begins with st_dev and st_ino.
+        let mut data = [0_u64; 18];
+        let mut home = [0_u64; 18];
+        if syscall(4, c"/data/home".as_ptr(), data.as_mut_ptr()) != 0
+            || syscall(4, c"/home".as_ptr(), home.as_mut_ptr()) != 0
+            || data[..2] != home[..2]
+        {
+            return fail(66);
+        }
         let path = c"/data/nvme-check".as_ptr();
         let fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0o644);
         if fd < 0 {
@@ -83,6 +92,9 @@ fn test_nvme_data() -> bool {
         let fd = open(path, 0);
         if fd < 0 {
             return fail(63);
+        }
+        if syscall(5, fd, data.as_mut_ptr()) != 0 || data[0] != home[0] {
+            return fail(67);
         }
         let mut read_back = [0_u8; 15];
         let length = read(fd, read_back.as_mut_ptr(), read_back.len());
@@ -525,6 +537,14 @@ fn test_metadata() -> bool {
     // SAFETY: The paths are terminated, and each syscall can write exactly
     // 144 bytes to the allocated buffer.
     unsafe {
+        let mut root = [0_u64; 18];
+        let mut run = [0_u64; 18];
+        if syscall(4, c"/".as_ptr(), root.as_mut_ptr()) != 0
+            || syscall(4, c"/run".as_ptr(), run.as_mut_ptr()) != 0
+            || root[0] == run[0]
+        {
+            return false;
+        }
         if syscall(6, c"/init-link".as_ptr(), output) != 0
             || mode(&bytes) & 0o170000 != 0o120000
             || syscall(4, c"/init-link".as_ptr(), output) != 0

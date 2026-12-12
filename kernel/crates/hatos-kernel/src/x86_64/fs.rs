@@ -58,7 +58,7 @@ fn check_open_access(stat: Stat, flags: u32) -> Result<(), i64> {
     )
 }
 
-const RAM_ROOT: FsId = FsId(1);
+const BOOT_ROOT: FsId = FsId(1);
 const FIRST_MOUNT: u32 = 2;
 const O_DIRECTORY: u32 = 0x10000;
 const O_NOFOLLOW: u32 = 0x20000;
@@ -465,7 +465,7 @@ unsafe impl Sync for Root {}
 
 static ROOT: Root = Root(UnsafeCell::new(None));
 
-pub(super) fn boot_cmdline(root: &MemFs) -> Result<Vec<u8>, i64> {
+pub(super) fn boot_cmdline(root: &Volume) -> Result<Vec<u8>, i64> {
     let inode = match root.lookup_nofollow("/etc/hatos/x86-cmdline") {
         Ok(inode) => inode,
         Err(error) if error == -errno::ENOENT => {
@@ -490,16 +490,27 @@ pub(super) fn boot_cmdline(root: &MemFs) -> Result<Vec<u8>, i64> {
     Ok(bytes)
 }
 
-pub(super) fn init(root: MemFs, framebuffer: Option<super::gop::Framebuffer>) {
-    let cmdline =
-        boot_cmdline(&root).unwrap_or_else(|_| super::fail("invalid /etc/hatos/x86-cmdline"));
-    let tree = MountTree::new(spec(RAM_ROOT, "rootfs", MountFlags::default()));
+pub(super) fn init(root: Volume, cmdline: Vec<u8>, framebuffer: Option<super::gop::Framebuffer>) {
+    let mount = match &root {
+        Volume::Memory(_) => spec(BOOT_ROOT, "rootfs", MountFlags::default()),
+        Volume::Ext4(_) => {
+            let mut mount = spec(
+                BOOT_ROOT,
+                "ext4",
+                MountFlags::from_bits(mount_flags::MS_RDONLY),
+            );
+            mount.root = VnodeKey::Ino(u64::from(kernel_core::ext4::ROOT_INO));
+            mount.source = "nvme".into();
+            mount
+        }
+    };
+    let tree = MountTree::new(mount);
     let cwd = tree.root();
     // SAFETY: Boot has exclusive access and no driver starts another CPU.
     unsafe {
         ROOT.0.get().write(Some(Namespace {
             tree,
-            volumes: Volumes(BTreeMap::from([(RAM_ROOT, Volume::Memory(root))])),
+            volumes: Volumes(BTreeMap::from([(BOOT_ROOT, root)])),
             locks: LockTable::new(),
             files: BTreeMap::from([
                 (
@@ -663,10 +674,12 @@ impl Namespace {
     }
 
     fn stat_inode(&self, filesystem: FsId, inode: u64) -> Result<Stat, i64> {
-        self.volumes
-            .get(filesystem)
-            .ok_or(-errno::ENOENT)?
-            .stat(inode)
+        let volume = self.volumes.get(filesystem).ok_or(-errno::ENOENT)?;
+        // Bind mounts share the same filesystem, even under another mount ID.
+        Ok(Stat {
+            st_dev: u64::from(filesystem.0),
+            ..volume.stat(inode)?
+        })
     }
 
     fn stat_fd(&self, fd: u64) -> Result<Stat, i64> {
@@ -1415,7 +1428,7 @@ impl Namespace {
                 }
             }
             NodeKind::Device if fstype == "devtmpfs" && volume.node_path(inode)? == "/ptmx" => {
-                let stat = volume.stat(inode)?;
+                let stat = self.stat_inode(filesystem, inode)?;
                 self.open_master(flags, stat)?
             }
             NodeKind::Device if fstype == "devtmpfs" => {
@@ -1429,7 +1442,7 @@ impl Namespace {
             NodeKind::Device if fstype == "devpts" => {
                 let path = volume.node_path(inode)?;
                 let index = path[1..].parse::<u32>().map_err(|_| -errno::ENODEV)?;
-                let stat = volume.stat(inode)?;
+                let stat = self.stat_inode(filesystem, inode)?;
                 self.open_slave(index, flags, stat)?
             }
             NodeKind::Directory if access == open_flags::O_RDONLY => File::Directory {
@@ -1497,7 +1510,7 @@ impl Namespace {
     fn pty_slave_stat(&self, index: u32) -> Result<Stat, i64> {
         let (pts, _) = self.devpts.ok_or(-errno::ENODEV)?;
         let volume = self.volumes.get(pts).ok_or(-errno::ENODEV)?;
-        volume.stat(volume.lookup(&alloc::format!("/{index}"))?)
+        self.stat_inode(pts, volume.lookup(&alloc::format!("/{index}"))?)
     }
 
     fn open_slave(&mut self, index: u32, flags: u32, stat: Stat) -> Result<File, i64> {
@@ -2145,7 +2158,7 @@ pub(super) fn executable(path: &str, limit: usize) -> Result<Executable, i64> {
         if count != size {
             return Err(-errno::EIO);
         }
-        let trusted = spec.fs == RAM_ROOT && stat.st_uid == 0 && stat.st_mode & 0o022 == 0;
+        let trusted = spec.fs == BOOT_ROOT && stat.st_uid == 0 && stat.st_mode & 0o022 == 0;
         let set_group = (trusted
             && spec.flags.bits() & mount_flags::MS_NOSUID == 0
             && stat.st_mode & 0o2010 == 0o2010)
