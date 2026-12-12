@@ -179,7 +179,19 @@ fn download(to: &[u8; 16], local: Ip) -> bool {
         if syscall(42, fd, to.as_ptr(), 16_u64) != 0 && *__errno_location() != 115 {
             return false;
         }
+        let timeout = [0_i64, 10_000];
+        let bad = [0_i64, 1_000_000];
+        let nodelay = 1_i32;
         if !ready(fd, 4)
+            || syscall(54, fd, 6_u64, 1_u64, &raw const nodelay, 4_u64) != 0
+            || syscall(54, fd, 1_u64, 20_u64, bad.as_ptr(), 16_u64) != -1
+            || *__errno_location() != 22
+            || syscall(54, fd, 1_u64, 20_u64, timeout.as_ptr(), 16_u64) != 0
+            || syscall(54, fd, 1_u64, 21_u64, timeout.as_ptr(), 16_u64) != 0
+            || syscall(72, fd, 4_i32, 0_i32) != 0
+            || read(fd, addr.as_mut_ptr(), 1) != -1
+            || *__errno_location() != 11
+            || syscall(72, fd, 4_i32, 0x800_i32) != 0
             || syscall(55, fd, 1_u64, 4_u64, &raw mut error, &raw mut size) != 0
             || error != 0
             || syscall(52, fd, addr.as_mut_ptr(), &raw mut size) != 0

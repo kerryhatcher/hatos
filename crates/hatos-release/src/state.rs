@@ -194,7 +194,7 @@ pub fn begin_stage(env: &mut EnvStore, running: Slot) -> Result<Slot, Error> {
 }
 
 /// Environment key holding the release generation installed in `slot`.
-const fn generation_key(slot: Slot) -> &'static str {
+pub(crate) const fn generation_key(slot: Slot) -> &'static str {
     match slot {
         Slot::A => "hatos_release_gen_a",
         Slot::B => "hatos_release_gen_b",

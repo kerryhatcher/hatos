@@ -870,9 +870,7 @@ pub struct InetSocket {
     pub local_port: u16,
     pub remote: Option<([u8; 4], u16)>,
     pub listening_port: Option<u16>,
-    #[cfg(target_arch = "aarch64")]
     pub rcv_timeout_ns: Option<u64>,
-    #[cfg(target_arch = "aarch64")]
     pub snd_timeout_ns: Option<u64>,
     connecting: bool,
     #[cfg(target_arch = "x86_64")]
@@ -910,9 +908,7 @@ impl InetSocket {
             local_port: 0,
             remote: None,
             listening_port: None,
-            #[cfg(target_arch = "aarch64")]
             rcv_timeout_ns: None,
-            #[cfg(target_arch = "aarch64")]
             snd_timeout_ns: None,
             connecting: false,
             #[cfg(target_arch = "x86_64")]
@@ -1074,9 +1070,7 @@ impl InetSocket {
             local_port,
             remote: Some((peer_ip, peer_port)),
             listening_port: None,
-            #[cfg(target_arch = "aarch64")]
             rcv_timeout_ns: None,
-            #[cfg(target_arch = "aarch64")]
             snd_timeout_ns: None,
             connecting: false,
             #[cfg(target_arch = "x86_64")]
