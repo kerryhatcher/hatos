@@ -62,6 +62,21 @@ impl Socket {
         }
     }
 
+    pub fn set_nodelay(&mut self, enabled: bool) -> Result<(), i64> {
+        let socket = self.transport()?;
+        if socket.kind != sock::SOCK_STREAM {
+            return Err(-errno::ENOPROTOOPT);
+        }
+        let mut stack = socket.stack_lock().lock();
+        let stack = stack.as_mut().ok_or(-errno::ENETUNREACH)?;
+        let handle = socket.handle.ok_or(-errno::ENOTCONN)?;
+        stack
+            .sockets
+            .get_mut::<smoltcp::socket::tcp::Socket>(handle)
+            .set_nagle_enabled(!enabled);
+        Ok(())
+    }
+
     pub fn address(&self, peer: bool) -> Result<Ipv4Endpoint, i64> {
         match self {
             Self::Transport(s) if peer => s.remote.ok_or(-errno::ENOTCONN),

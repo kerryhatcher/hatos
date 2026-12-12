@@ -303,7 +303,35 @@ impl Device {
         Some(device)
     }
 
-    /// The media is not write-protected.
+    /// Issue whole-sector transfers of at most one DMA page each.
+    pub(super) fn write_sectors(&mut self, mut lba: u64, input: &[u8]) -> Result<(), i64> {
+        if !input.len().is_multiple_of(SECTOR_SIZE)
+            || (input.len() / SECTOR_SIZE) as u64 > self.sectors.saturating_sub(lba)
+        {
+            return Err(-errno::EINVAL);
+        }
+        self.cached_lba = None;
+        for chunk in input.chunks(SECTORS_PER_PAGE as usize * SECTOR_SIZE) {
+            let count = (chunk.len() / SECTOR_SIZE) as u32;
+            // SAFETY: Each transfer fits the controller-owned DMA page. Wait
+            // for completion before reusing it for the next transfer.
+            unsafe {
+                core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.buffer as *mut u8, chunk.len());
+            }
+            self.io(
+                IO_WRITE,
+                1,
+                self.buffer as u64,
+                lba as u32,
+                (lba >> 32) as u32,
+                count - 1,
+            )
+            .ok_or(-errno::EIO)?;
+            lba += u64::from(count);
+        }
+        Ok(())
+    }
+
     pub(super) fn read_only(&self) -> bool {
         false
     }
@@ -457,16 +485,7 @@ impl BlockDevice for Device {
     }
 
     fn write_sector(&mut self, lba: u32, buf: &[u8; SECTOR_SIZE]) -> Result<(), i64> {
-        if u64::from(lba) >= self.sectors {
-            return Err(-errno::EINVAL);
-        }
-        self.cached_lba = None;
-        // SAFETY: The bounce buffer is page-aligned DMA memory owned here.
-        unsafe {
-            core::ptr::copy_nonoverlapping(buf.as_ptr(), self.buffer as *mut u8, SECTOR_SIZE);
-        }
-        self.io(IO_WRITE, 1, self.buffer as u64, lba, 0, 0)
-            .ok_or(-errno::EIO)
+        self.write_sectors(u64::from(lba), buf)
     }
 
     fn flush(&mut self) -> Result<(), i64> {
